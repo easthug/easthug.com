@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>이스트허그 홈페이지 관리</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="out">
+<form id="login" hidden>
+  <h1>이스트허그 <span>홈페이지 관리</span></h1>
+  <label class="field"><span>이메일</span><input name="email" type="email" autocomplete="username" required></label>
+  <label class="field"><span>비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
+  <p class="msg err" role="alert" hidden></p>
+  <button class="primary" type="submit">로그인</button>
+</form>
+<header id="top" hidden>
+  <b class="brand">이스트허그 <span>홈페이지 관리</span></b>
+  <nav id="pages">
+    <button type="button" data-page="works" aria-current="page">WORKS</button>
+    <button type="button" data-page="main">메인</button>
+    <button type="button" data-page="menu">첫 소개</button>
+    <button type="button" data-page="about">ABOUT</button>
+    <button type="button" data-page="research">R&amp;D</button>
+    <button type="button" data-page="ksana">64ksana</button>
+    <button type="button" data-page="contact">CONTACT</button>
+  </nav>
+  <button id="orderBtn" type="button">순서 바꾸기</button>
+  <button id="addBtn" type="button">+ 새 작품</button>
+  <button id="listBtn" type="button">고칠 곳 목록</button>
+  <button id="changedBtn" type="button">바뀐 것 <em id="count">0</em></button>
+  <button id="teamBtn" type="button">계정</button>
+  <button id="publishBtn" type="button" class="primary" hidden>홈페이지에 공개</button>
+</header>
+<div id="notice" hidden></div>
+<main id="stage" hidden>
+  <iframe id="screen" title="홈페이지 화면"></iframe>
+  <p id="loading">화면을 불러오는 중…</p>
+</main>
+<main id="main" hidden></main>
+<aside id="form" hidden aria-label="작품 정보"></aside>
+<aside id="drawer" hidden aria-label="목록"></aside>
+<section id="panel" hidden role="dialog" aria-label="고치기"></section>
+<div id="toast" hidden role="status"></div>
+<input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="bake.js"></script>
+<script src="image.js"></script>
+<script src="store.js"></script>
+<script src="works.js"></script>
+<script src="main.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
