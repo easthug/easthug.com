@@ -93,7 +93,7 @@ fieldset{border:1px solid var(--line);margin:12px 0 0;padding:6px 10px 10px}lege
 .files .drop{padding:10px}.files img{display:block;max-height:120px;max-width:100%;margin:6px auto}
 @media (max-width:700px){#pages button{padding:7px 8px}#addBtn,#changedBtn{padding:6px 8px;font-size:12px}#top{flex-wrap:wrap}#pages{order:3;flex-basis:100%}.brand{flex:1}#drawer,#form{top:0;z-index:19}.grid{grid-template-columns:1fr}.tools input[type=range]{width:120px}}
 #orderBtn{white-space:nowrap}
-.bar .add{border-color:var(--cyan)}
+.bar .add,.tools .add{border-color:var(--cyan)}
 .order{list-style:none;margin:8px 0 0;padding:0}
 .order li{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0;cursor:grab}
 .order em{font-style:normal;color:var(--dim);width:24px;flex:none}.order img{width:30px;height:40px;object-fit:cover;flex:none}
@@ -120,3 +120,8 @@ button.mini{font-size:12px;min-height:28px;padding:3px 9px;margin-top:6px}button
 #listBtn,#teamBtn,#publishBtn{white-space:nowrap}
 @media (max-width:1180px){#top{flex-wrap:wrap}#pages{order:3;flex-basis:100%}.brand{flex:1}}
 @media (max-width:700px){.brand{flex-basis:100%}#top>button{padding:6px 8px;font-size:12px;min-height:36px}}
+#outBtn{white-space:nowrap}#outBtn em{font-style:normal;color:var(--dim)}
+.tile .del{position:absolute;top:4px;left:4px;width:28px;height:28px;min-height:0;padding:0;font-size:17px;line-height:1;border:1px solid rgba(255,255,255,.55);background:rgba(8,8,10,.78)}.tile .del:hover{border-color:#fff;background:#fff;color:#08080a}
+.acts{display:flex;gap:6px;flex-wrap:wrap}.away{margin-top:8px;font-size:12px;color:var(--dim)}.away summary{cursor:pointer}.away .thumbs{margin-top:6px}
+.back{position:relative;padding:0;border:0;height:76px;min-height:0}.back img{height:100%;display:block;opacity:.4}.back span{position:absolute;inset:auto 0 0;background:rgba(8,8,10,.82);font-size:11px;padding:2px 4px}
+.outs{margin-top:28px;max-width:520px}.outs h3{font-size:13px;margin:0 0 4px}

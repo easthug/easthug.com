@@ -2,7 +2,7 @@
    slots: 사진 자리, texts: 문구, works: 추가한 작품, extras: 메인에 더 띄운 그림, layout: 메인 배치와 순서, releases: 공개 기록 */
 const Store = (() => {
   const cfg = window.EASTHUG || {}, demo = !cfg.url, BUCKET = 'site-images';
-  const records = new Map(), works = new Map(), extras = new Map(), texts = new Map(), releases = [], team = new Map();
+  const records = new Map(), works = new Map(), extras = new Map(), texts = new Map(), hides = new Map(), releases = [], team = new Map();
   let layout = null, order = null, sb = null, me = null, role = null, changed = () => {}, failed = () => {}, seen = '';
 
   /* ---------- 연습 모드: 이 브라우저에만 저장 ---------- */
@@ -13,9 +13,9 @@ const Store = (() => {
   const set = async (col, id, data) => { if (demo) { const d = local.read(); d[col + '/' + id] = data; local.write(d); } else ok(await sb.from('site_docs').upsert({ col, id, data })); };
 
   async function pull() {
-    const rows = await all(), sig = JSON.stringify(rows.map(r => [r.col, r.id, r.data.at]).sort()); if (sig === seen) return; const first = !seen; seen = sig; const mine = !first && rows.every(r => { const m = { slots: records, works, extras, texts }[r.col], k = r.col === 'slots' ? r.data.slot : r.col === 'texts' ? r.data.key : r.id, h = r.col === 'layout' ? (r.id === 'main' ? layout : order) : m ? m.get(k) : releases.find(x => x.id === r.id); return h && h.at === r.data.at; });
-    [records, works, extras, texts].forEach(m => m.clear()); layout = order = null; releases.length = 0;
-    rows.forEach(({ col, id, data: v }) => { if (col === 'slots' && v.slot) records.set(v.slot, v); else if (col === 'works' && v.title) works.set(id, v); else if (col === 'extras' && v.asset) extras.set(id, v); else if (col === 'texts' && v.key) texts.set(v.key, v); else if (col === 'layout') { if (id === 'main') layout = v; else order = v; } else if (col === 'releases') releases.push({ id, ...v }); });
+    const rows = await all(), sig = JSON.stringify(rows.map(r => [r.col, r.id, r.data.at]).sort()); if (sig === seen) return; const first = !seen; seen = sig; const mine = !first && rows.every(r => { const m = { slots: records, works, extras, texts }[r.col], k = r.col === 'slots' ? r.data.slot : r.col === 'texts' ? r.data.key : r.id, h = r.col === 'layout' ? (r.id === 'main' ? layout : r.id === 'order' ? order : hides.get(r.data.key)) : m ? m.get(k) : releases.find(x => x.id === r.id); return h && h.at === r.data.at; });
+    [records, works, extras, texts, hides].forEach(m => m.clear()); layout = order = null; releases.length = 0;
+    rows.forEach(({ col, id, data: v }) => { if (col === 'slots' && v.slot) records.set(v.slot, v); else if (col === 'works' && v.title) works.set(id, v); else if (col === 'extras' && v.asset) extras.set(id, v); else if (col === 'texts' && v.key) texts.set(v.key, v); else if (col === 'layout') { if (id === 'main') layout = v; else if (id === 'order') order = v; else if (v.key) hides.set(v.key, v); } else if (col === 'releases') releases.push({ id, ...v }); });
     releases.sort((a, b) => String(b.at).localeCompare(String(a.at))); if (!mine) changed();
   }
   async function members() { team.clear(); if (demo) { team.set('demo', { name: '연습', role: 'owner', email: '' }); return; } ok(await sb.from('members').select('user_id,name,role,email')).forEach(m => team.set(m.user_id, m)); }
@@ -40,6 +40,9 @@ const Store = (() => {
   async function saveExtra(k, data) { const rec = { ...data, by: me, at: now() }; await set('extras', k, rec); extras.set(k, rec); }
   async function saveLayout(items, baseAt) { const b = await get('layout', 'main'); if ((b?.at || null) !== baseAt) { layout = b; return false; } const rec = { items, by: me, at: now(), prev: b ? { items: b.items, by: b.by, at: b.at } : { items: {}, by: null, at: null } }; await set('layout', 'main', rec); layout = rec; return true; }
   async function saveOrder(top, more) { const rec = { top, more, by: me, at: now() }; await set('layout', 'order', rec); order = rec; }
+  /* 뺀 것: 지우지 않고 '뺌' 표시만 한다. key = main/<자리 이름>, mainwork/<작품>, works/<작품> */
+  async function saveHide(key, on, meta) { const rec = { ...(hides.get(key) || {}), ...meta, key, on, by: me, at: now() }; await set('layout', 'hide-' + id(key), rec); hides.set(key, rec); }
+  const hidden = key => !!hides.get(key)?.on;
   async function upload(blob) {
     const name = Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.jpg';
     if (demo) { const u = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); const d = local.read(); d['img/' + name] = u; local.write(d); return name; }
@@ -55,5 +58,5 @@ const Store = (() => {
   const teamCall = async body => { if (demo) throw new Error('연습 모드에서는 팀원을 바꿀 수 없습니다.'); await call(body); await members(); };
   const names = async ids => Object.fromEntries([...new Set(ids.filter(Boolean))].map(i => [i, (team.get(i) || {}).name || '팀원']));
   const isChanged = r => Bake.moved(r);
-  return { demo, records, works, extras, texts, releases, team, get layout() { return layout; }, get order() { return order; }, get me() { return me; }, get role() { return role; }, session, login, logout, password, start, pull, latest, write, latestText, saveText, saveWork, saveExtra, saveLayout, saveOrder, upload, url, publish, rollback, clear, teamCall, names, isChanged };
+  return { demo, records, works, extras, texts, hides, hidden, saveHide, releases, team, get layout() { return layout; }, get order() { return order; }, get me() { return me; }, get role() { return role; }, session, login, logout, password, start, pull, latest, write, latestText, saveText, saveWork, saveExtra, saveLayout, saveOrder, upload, url, publish, rollback, clear, teamCall, names, isChanged };
 })();

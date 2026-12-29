@@ -23,7 +23,7 @@
   const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const BLANK = Bake.BLANK, abs = f => !f ? '' : /^(https?:|data:)/.test(f) ? f : ROOT + f;
   const urlOf = (slot, asset) => asset ? Store.url(asset) : slot.original || BLANK;
-  const ctx = mark => ({ records: Store.records, works: Store.works, extras: Store.extras, texts: Store.texts, layout: Store.layout, order: Store.order, url: Store.url, mark });
+  const ctx = mark => ({ records: Store.records, works: Store.works, extras: Store.extras, texts: Store.texts, layout: Store.layout, order: Store.order, hides: Store.hides, url: Store.url, mark });
   const based = html => html.replace(/<head>/i, () => `<head><base href="${ROOT}">`);
   // 순번으로 이름 붙인 자리는, 저장할 때의 원래 그림과 지금 화면의 그림이 다르면 그 기록을 쓰지 않는다
   const recordOf = slot => { const r = Store.records.get(slot.name); return r && slot.positional && r.original && r.original !== slot.file ? null : r; };
@@ -46,7 +46,7 @@
 [data-txt]{cursor:text!important}
 .adm-active{outline:2px solid #09BBC8!important;outline-offset:-2px}
 .wk-m li .adm-up{grid-column:1/-1;justify-self:start}
-.adm-up,.adm-row button{font:inherit;font-size:12px;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.35);border-radius:2px;padding:5px 10px;cursor:pointer}
+.adm-row button{font:inherit;font-size:12px;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.35);border-radius:2px;padding:5px 10px;cursor:pointer}
 .adm-row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 @media (hover:none),(pointer:coarse){.adm button{width:38px;height:38px}}`;
   const GEAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 2.8h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.8l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9L4 13.7l2-1.8v-1.8L4 8.3l1.7-2.9 2.5.9 1.6-.9z"/></svg>';
@@ -83,7 +83,9 @@
     if (current !== 'works') return;
     const button = (text, fn, cls) => { const b = doc.createElement('button'); b.type = 'button'; b.textContent = text; if (cls) b.className = cls; b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fn(b); }); return b; };
     doc.querySelectorAll('.wk-r[data-work]').forEach(li => { if (li.querySelector('.adm-row')) return; const id = li.dataset.work, w = Store.works.get(id), more = w && w.from === 'more', row = doc.createElement('div'); row.className = 'adm-row'; row.append(button('정보 고치기', () => works.open(id)), button(more ? '아래로 내리기' : '삭제', b => { if (b.dataset.sure) { works.remove(id); return; } b.dataset.sure = 1; b.textContent = '한 번 더 누르면 ' + (more ? '내립니다' : '삭제합니다'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = more ? '아래로 내리기' : '삭제'; } }, 3500); })); li.querySelector('.wk-t').append(row); });
-    doc.querySelectorAll('.wk-m li[data-more]').forEach(li => { if (li.querySelector('.adm-up')) return; const up = Bake.site.more.find(m => m.name === li.dataset.more); if (up) li.append(button('사진과 함께 위 목록에 올리기', () => works.open(null, up), 'adm-up')); });
+    const drop = t => button('목록에서 빼기', async () => { try { await Store.saveHide('works/' + t, true, { work: t, label: 'WORKS 목록' }); reload(); refresh(); toast('WORKS에서 뺐습니다. "뺀 작품"에서 다시 넣을 수 있고, 메인에는 그대로 남습니다.'); } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); } });
+    if (access.editor) doc.querySelectorAll('.wk-r[data-title]:not([data-work])').forEach(li => { if (li.querySelector('.adm-row')) return; const row = doc.createElement('div'); row.className = 'adm-row'; row.append(drop(li.dataset.title)); li.querySelector('.wk-t').append(row); });
+    doc.querySelectorAll('.wk-m li[data-more]').forEach(li => { if (li.querySelector('.adm-up')) return; const up = Bake.site.more.find(m => m.name === li.dataset.more); if (!up) return; const row = doc.createElement('div'); row.className = 'adm-row adm-up'; row.append(button('사진과 함께 위 목록에 올리기', () => works.open(null, up)), drop(li.dataset.more)); li.append(row); });
   }
   function gears() {
     if (!view || view.d !== doc || !doc.defaultView) return; const W = doc.defaultView.innerWidth, H = doc.defaultView.innerHeight, used = [], live = new Set();
@@ -335,21 +337,27 @@
     Store.texts.forEach(t => L.push({ kind: 'text', on: t.value != null, page: t.page, key: t.key, at: t.at, by: t.by, title: TITLES[t.page] || '', sub: t.value == null ? '처음 문구로 되돌림' : typeof t.value === 'string' ? t.value : t.original + ' · 작품 정보' }));
     Store.works.forEach(w => L.push({ kind: 'work', on: !w.deleted, page: 'works', at: w.at, by: w.by, title: w.title, sub: w.deleted ? (w.from ? '아래 목록으로 내림' : '삭제') : '작품 추가' }));
     Store.extras.forEach(x => L.push({ kind: 'extra', on: !x.deleted, page: 'main', at: x.at, by: x.by, title: x.work, sub: x.deleted ? '메인에서 뺌' : '메인에 이미지 추가', src: x.asset && Store.url(x.asset) }));
+    Store.hides.forEach(h => L.push({ kind: 'hide', on: h.on, page: h.key.startsWith('works/') ? 'works' : 'main', at: h.at, by: h.by, title: h.work || '', sub: `${h.key.startsWith('works/') ? 'WORKS에서' : '메인에서'} ${h.on ? '뺌' : '다시 넣음'}${h.key.startsWith('main/') ? ' · ' + (h.label || '') : ''}` }));
     if (Store.layout) L.push({ kind: 'layout', on: true, page: 'main', at: Store.layout.at, by: Store.layout.by, title: '메인', sub: '첫 화면 배치' });
     if (Store.order) L.push({ kind: 'order', on: true, page: 'works', at: Store.order.at, by: Store.order.by, title: 'WORKS', sub: '작품 순서' });
     return L.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
   const waiting = () => changes().filter(c => c.at > lastRelease());
   const head = t => el('div', { class: 'ph' }, el('h2', { text: t }), el('button', { type: 'button', class: 'x', 'aria-label': '닫기', text: '×', onclick: () => drawer.hidden = true }));
-  const rowOf = (c, n) => el('button', { type: 'button', class: 'item', onclick: () => go(c) }, c.src ? el('img', { src: c.src, alt: '', loading: 'lazy' }) : el('span', { class: 'ic', text: { text: '글', work: '작', layout: '배', order: '순' }[c.kind] || '' }), el('span', {}, el('strong', { text: c.title }), el('small', { class: 'cut', text: c.sub }), el('small', { text: `${n[c.by] || '팀원'} · ${when(c.at)}` })));
+  const rowOf = (c, n) => el('button', { type: 'button', class: 'item', onclick: () => go(c) }, c.src ? el('img', { src: c.src, alt: '', loading: 'lazy' }) : el('span', { class: 'ic', text: { text: '글', work: '작', layout: '배', order: '순', hide: '뺌' }[c.kind] || '' }), el('span', {}, el('strong', { text: c.title }), el('small', { class: 'cut', text: c.sub }), el('small', { text: `${n[c.by] || '팀원'} · ${when(c.at)}` })));
   let mode = '';
   function refresh() {
-    const w = waiting(); $('#count').textContent = w.length; apply(); if (!drawer.hidden && mode === 'changed') changedList();
+    const w = waiting(), h = outs().length; $('#count').textContent = w.length; $('#outBtn').hidden = current !== 'works' || !h; $('#outBtn em').textContent = h; apply(); if (!drawer.hidden && mode === 'changed') changedList();
   }
   async function changedList() {
     mode = 'changed'; const w = waiting(), old = changes().filter(c => c.on && !(c.at > lastRelease())), n = await Store.names([...w, ...old].map(c => c.by));
     drawer.replaceChildren(head('바뀐 것'), el('h3', { text: `아직 공개되지 않음 ${w.length}` }), ...(w.length ? w.map(c => rowOf(c, n)) : [el('p', { class: 'empty', text: '모두 공개되었습니다.' })]), ...(old.length ? [el('h3', { text: `공개된 것 ${old.length}` }), ...old.map(c => rowOf(c, n))] : []));
     drawer.hidden = false;
+  }
+  /* WORKS에서 뺀 작품 */
+  const outs = () => [...Store.hides.values()].filter(h => h.on && h.key.startsWith('works/'));
+  function outList() {
+    mode = 'outs'; const L = outs(); drawer.replaceChildren(head('WORKS에서 뺀 작품'), ...(L.length ? L.map(h => el('div', { class: 'rel' }, el('span', { text: h.work }), access.editor && el('button', { type: 'button', class: 'mini', text: '다시 넣기', onclick: async () => { try { await Store.saveHide(h.key, false, {}); reload(); refresh(); outList(); toast('다시 넣었습니다.'); } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); } } }))) : [el('p', { class: 'empty', text: '뺀 작품이 없습니다.' })])); drawer.hidden = false;
   }
   function go(c) {
     drawer.hidden = true; const p = c.page === 'common' ? current === 'main' ? 'about' : current : c.page; if (p !== current && !switchTo(p)) return; if (p === 'main' || !['img', 'text'].includes(c.kind)) return;
@@ -400,13 +408,13 @@
     close(); works.close(); drawer.hidden = true; current = p; keep = null; tabs(); slots.clear();
     if (p === 'main') { doc = null; frame.removeAttribute('srcdoc'); mainView.show(); } else { $('#main').replaceChildren(); groups.main.clear(); openPage(p); } return true;
   }
-  function tabs() { document.querySelectorAll('#pages button').forEach(b => b.toggleAttribute('aria-current', b.dataset.page === current)); $('#stage').hidden = current === 'main'; $('#main').hidden = current !== 'main'; $('#addBtn').hidden = $('#orderBtn').hidden = current !== 'works'; $('#listBtn').hidden = current === 'main'; }
-  const core = { el, $, toast, apply, register, root: ROOT, ctx: () => ctx(true), based, reload, workInfo, editor: () => access.editor, closePanel: () => { if (!closeText()) return; if (ed && !dirty() && !ed.busy) close(); else if (ed) say('저장하거나 취소해 주세요.', true); }, hasPanel: () => !!ed || !!tx, dropGroup: g => { groups[g]?.clear(); if (current === g) slots.clear(); }, worksChanged: () => { reload(); refresh(); } };
+  function tabs() { document.querySelectorAll('#pages button').forEach(b => b.toggleAttribute('aria-current', b.dataset.page === current)); $('#stage').hidden = current === 'main'; $('#main').hidden = current !== 'main'; $('#addBtn').hidden = $('#orderBtn').hidden = current !== 'works'; $('#listBtn').hidden = current === 'main'; $('#outBtn').hidden = current !== 'works' || !outs().length; }
+  const core = { el, $, toast, apply, register, root: ROOT, ctx: () => ctx(true), based, reload, refresh, workInfo, addWork: () => works.open(null), editWork: t => { const h = [...Store.works.entries()].find(([, w]) => !w.deleted && w.title === t); if (h) works.open(h[0]); }, editor: () => access.editor, closePanel: () => { if (!closeText()) return; if (ed && !dirty() && !ed.busy) close(); else if (ed) say('저장하거나 취소해 주세요.', true); }, hasPanel: () => !!ed || !!tx, dropGroup: g => { groups[g]?.clear(); if (current === g) slots.clear(); }, worksChanged: () => { reload(); refresh(); } };
   works = Works(core); mainView = MainView(core);
   document.querySelectorAll('#pages button').forEach(b => b.addEventListener('click', () => switchTo(b.dataset.page)));
   $('#addBtn').addEventListener('click', () => works.open(null)); $('#orderBtn').addEventListener('click', () => works.openOrder(doc));
   const toggle = (id, name, fn) => $(id).addEventListener('click', () => { if (ed && (dirty() || ed.busy)) { say('저장하거나 취소한 뒤 열어 주세요.', true); return; } if (!closeText()) return; close(); works.close(); if (!drawer.hidden && mode === name) drawer.hidden = true; else fn(); });
-  toggle('#changedBtn', 'changed', changedList); toggle('#listBtn', 'list', placeList); toggle('#publishBtn', 'release', releasePanel); toggle('#teamBtn', 'team', () => teamPanel());
+  toggle('#changedBtn', 'changed', changedList); toggle('#outBtn', 'outs', outList); toggle('#listBtn', 'list', placeList); toggle('#publishBtn', 'release', releasePanel); toggle('#teamBtn', 'team', () => teamPanel());
   addEventListener('beforeunload', e => { if (mainView.dirty() || dirty() || (tx && tx.rows.some(r => r.now !== r.value))) e.preventDefault(); });
 
   async function enter() {
