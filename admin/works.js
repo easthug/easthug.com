@@ -21,6 +21,9 @@ const Works = (core => {
       const l = state[tab]; j = Math.max(0, Math.min(l.length - 1, j)); if (i === j) return;
       l.splice(j, 0, l.splice(i, 1)[0]); preview(); draw();
     }
+    /* 최근 순: 화면에 적힌 연도가 먼저, 같은 해 안에서는 시작한 날. 날짜를 모르는 작품은 그해 맨 앞 */
+    const years = new Map([...doc.querySelectorAll('.wk-l > li, .wk-m ul > li')].map(li => [titleOf(li), ((li.querySelector('.wk-y') || li).textContent.match(/20\d\d/) || [''])[0]]));
+    const recent = () => { const D = window.WORK_DATES || {}, key = n => { const y = years.get(n), d = D[n] || ''; return d.slice(0, 4) === y ? d : y + '-99'; }; const was = state[tab], now = was.map((n, i) => [n, key(n), i]).sort((a, b) => a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[2] - b[2]).map(v => v[0]); if (now.join('|') === was.join('|')) { toast('이미 최근 순입니다.'); return; } state[tab] = now; preview(); draw(); };
     async function save(reset) {
       if (busy) return; busy = true;
       try {
@@ -44,6 +47,7 @@ const Works = (core => {
         el('div', { class: 'ph' }, el('h2', { text: '작품 순서 바꾸기' }), btn('×', '닫기', close)),
         el('div', { class: 'tabs' }, ...[['top', '위 목록'], ['more', 'More works']].map(([id, t]) => el('button', { type: 'button', 'aria-pressed': String(tab === id), text: t, onclick: () => { tab = id; draw(); } }))),
         el('p', { class: 'hint', text: '끌어 옮기거나 화살표를 누르세요. 왼쪽 화면에 바로 보입니다.' }),
+        el('button', { type: 'button', class: 'wide', text: '최근 순으로', onclick: recent }),
         items,
         el('div', { class: 'actions sticky' }, btn('원래 순서로', '원래 순서로', () => save(true)), btn('취소', '취소', close), el('button', { type: 'button', class: 'primary', text: '순서 저장', onclick: () => changed ? save(false) : close() })));
       form.scrollTop = scroll;
