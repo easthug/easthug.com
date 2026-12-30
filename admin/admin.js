@@ -377,9 +377,9 @@
     mode = 'release'; const w = waiting(), n = await Store.names([...w, ...Store.releases].map(c => c.by)), msg = el('p', { class: 'msg', hidden: true, role: 'status' }), note = el('input', { placeholder: '예: 신작 추가', maxlength: '80' });
     const say2 = (t, bad) => { msg.textContent = t; msg.className = 'msg' + (bad ? ' err' : ''); msg.hidden = !t; }; let busy = false;
     const run = async (b, job, done) => { if (busy) return; busy = true; b.disabled = true; say2('보내는 중… 창을 닫지 마세요.'); try { const r = await job(); await Store.pull(); releasePanel().then(() => toast(r && r.demo ? '연습 모드라 실제 홈페이지는 바뀌지 않았습니다.' : done)); refresh(); } catch (e) { console.error(e); busy = false; b.disabled = false; say2('공개하지 못했습니다. 홈페이지는 그대로입니다. (' + (e.message || '연결 오류') + ')', true); } };
-    const btn = el('button', { type: 'button', class: 'primary wide', text: '지금 내용으로 공개', onclick: () => run(btn, () => { const b = bakeAll(); return Store.publish(b.pages, b.assets, note.value.trim()); }, '공개했습니다. 1~2분 뒤 홈페이지에 보입니다.') });
+    const btn = el('button', { type: 'button', class: 'primary wide', text: '지금 내용으로 공개', onclick: () => run(btn, () => { const b = bakeAll(); return Store.publish(b.pages, b.assets, note.value.trim()).then(v => { freshSoon(); return v; }); }, '공개했습니다. 1~2분 뒤 홈페이지에 보입니다.') });
     drawer.replaceChildren(head('홈페이지에 공개'), el('p', { class: 'hint', text: w.length ? `아래 ${w.length}가지가 easthug.com에 반영됩니다.` : '새로 바뀐 것이 없습니다.' }), el('label', { class: 'field' }, el('span', { text: '메모 (선택)' }), note), btn, msg, ...w.map(c => rowOf(c, n)),
-      ...(Store.releases.length ? [el('h3', { text: '공개 기록' }), ...Store.releases.slice(0, 20).map((r, i) => { const b = el('button', { type: 'button', class: 'mini', text: '이때로 되돌리기', onclick: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 되돌립니다'; return; } run(b, () => Store.rollback(r.id), '되돌렸습니다. 1~2분 뒤 홈페이지에 보입니다.'); } }); return el('div', { class: 'rel' }, el('span', {}, el('strong', { text: r.note || '공개' }), el('small', { text: `${n[r.by] || '팀원'} · ${when(r.at)}` })), i ? b : el('small', { text: '지금 홈페이지' })); }), el('p', { class: 'hint', text: '되돌려도 관리 화면에 저장된 내용은 지워지지 않습니다.' })] : []));
+      ...(Store.releases.length ? [el('h3', { text: '공개 기록' }), ...Store.releases.slice(0, 20).map((r, i) => { const b = el('button', { type: 'button', class: 'mini', text: '이때로 되돌리기', onclick: () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 되돌립니다'; return; } run(b, () => Store.rollback(r.id).then(v => { freshSoon(); return v; }), '되돌렸습니다. 1~2분 뒤 홈페이지에 보입니다.'); } }); return el('div', { class: 'rel' }, el('span', {}, el('strong', { text: r.note || '공개' }), el('small', { text: `${n[r.by] || '팀원'} · ${when(r.at)}` })), i ? b : el('small', { text: '지금 홈페이지' })); }), el('p', { class: 'hint', text: '되돌려도 관리 화면에 저장된 내용은 지워지지 않습니다.' })] : []));
     drawer.hidden = false;
   }
   /* 공개할 페이지 여덟 장과, 그 안에서 쓰는 새 사진 이름 */
@@ -419,6 +419,9 @@
   toggle('#changedBtn', 'changed', changedList); toggle('#outBtn', 'outs', outList); toggle('#listBtn', 'list', placeList); toggle('#publishBtn', 'release', releasePanel); toggle('#teamBtn', 'team', () => teamPanel());
   addEventListener('beforeunload', e => { if (mainView.dirty() || dirty() || (tx && tx.rows.some(r => r.now !== r.value))) e.preventDefault(); });
 
+  /* 브라우저가 붙들고 있는 이전 홈페이지 화면을 새것으로 바꾼다. 공개한 뒤에는 올라올 때까지 몇 번 더 한다 */
+  const fresh = () => { if (!Store.demo) ['', ...Bake.PAGES.map(Bake.FILE)].forEach(f => fetch(ROOT + f, { cache: 'reload' }).catch(() => {})); };
+  const freshSoon = () => [45, 90, 150, 240].forEach(t => setTimeout(fresh, t * 1000));
   async function enter() {
     $('#login').hidden = true; document.body.classList.remove('out'); $('#top').hidden = false; tabs(); await Bake.load(ROOT);
     const a = await Store.start(() => {
@@ -427,7 +430,7 @@
     access = { ok: a.ok, editor: a.ok, ready: true };
     if (!a.ok) { $('#top').hidden = true; $('#stage').hidden = true; notice('이 계정은 홈페이지 관리에 등록되어 있지 않습니다. 대표에게 추가를 요청해 주세요.'); return; }
     if (Store.demo) notice('연습 모드입니다. 바꾼 내용은 이 브라우저에만 남고 홈페이지에는 반영되지 않습니다.');
-    $('#publishBtn').hidden = Store.role !== 'owner'; openPage(current); refresh();
+    $('#publishBtn').hidden = Store.role !== 'owner'; openPage(current); refresh(); fresh();
   }
   const bad = e => { console.error(e); notice('연결하지 못했습니다. 새로고침해 주세요.'); };
   $('#login').addEventListener('submit', async e => { e.preventDefault(); const f = e.target, m = f.querySelector('.msg'), b = f.querySelector('button'); b.disabled = true; m.hidden = true; try { await Store.login(f.elements.email.value.trim(), f.elements.password.value); f.elements.password.value = ''; enter().catch(bad); } catch (x) { m.textContent = x.status === 400 ? '이메일이나 비밀번호가 맞지 않습니다.' : '로그인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; m.hidden = false; } b.disabled = false; });
