@@ -19,9 +19,9 @@ const Bake = (() => {
   const file = src => (src || '').replace(/^a\//, '');
   function readWorks() {
     const d = parse(base.works);
-    site.rows = [...d.querySelectorAll('.wk-r')].map(li => ({ name: clean(li.querySelector('h2').textContent), poster: file(li.querySelector('.wk-p img')?.getAttribute('src')), photos: [...li.querySelectorAll('.wk-i img')].map(i => file(i.getAttribute('src'))) }));
+    site.rows = [...d.querySelectorAll('.wk-r')].map(li => ({ cats: [...li.dataset.k], name: clean(li.querySelector('h2').textContent), poster: file(li.querySelector('.wk-p img')?.getAttribute('src')), photos: [...li.querySelectorAll('.wk-i img')].map(i => file(i.getAttribute('src'))) }));
     site.more = [...d.querySelectorAll('.wk-m li')].map(li => { const s = li.querySelectorAll(':scope > span'), en = s[1]?.querySelector('em'); return { name: moreName(li), kindEn: en ? en.textContent : '', kindKo: s[1] ? s[1].firstChild.textContent.trim() : '', year: s[2] ? s[2].textContent.trim() : '' }; });
-    site.cats = [...d.querySelectorAll('.wk-f button[data-f]')].filter(b => b.dataset.f !== 'all').map(b => ({ id: b.dataset.f, label: b.getAttribute('aria-label') || b.textContent }));
+    site.cats = [...d.querySelectorAll('.wk-f button[data-f]')].filter(b => b.dataset.f !== 'all').map(b => ({ id: b.dataset.f, label: b.getAttribute('aria-label') || b.textContent, en: b.textContent }));
   }
   const moreName = li => { const s = li.querySelector(':scope > span').cloneNode(true); s.querySelectorAll('small').forEach(n => n.remove()); return clean(s.textContent); };
   function readArray(src, name) {
@@ -47,6 +47,11 @@ const Bake = (() => {
   const fileOf = (title, key) => { const s = mainSlots(), hit = s.posters.concat(s.photos).find(x => x.name === `work/${title}/${key}`); if (hit) return hit.file; const r = site.rows.find(x => x.name === title); const f = r && (key === 'poster' ? r.poster : r.photos[+key.split('-')[1] - 1]); return f ? 'a/' + f : ''; };
   const alive = x => [...x.works.entries()].filter(([, w]) => !w.deleted).sort((a, b) => String(b[1].created).localeCompare(String(a[1].created)));
 
+  /* 분야: 한 작품이 여러 분야에 들어갈 수 있다. 고친 것은 작품 정보(w/<작품>)의 cats에 남는다 */
+  const catsOf = (x, row) => { const m = x.texts.get('w/' + row.name); return m && m.value && m.value.cats || row.cats; };
+  const catText = c => site.cats.filter(k => c.includes(k.id)).map(k => k.label).join(', ') || '분야 없음';
+  const catBoxes = (el, title, on) => el('fieldset', { class: 'cats' }, el('legend', { text: title }), ...site.cats.map(c => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'cat', value: c.id, checked: on.includes(c.id) }), el('span', { text: c.label }), el('small', { text: c.en }))));
+  const catPick = f => [...f.querySelectorAll('[name=cat]:checked')].map(c => c.value);
   const off = (x, key) => !!x.hides?.get(key)?.on;
   function compose(x, items) {
     const S = mainSlots(), W = site.W.map(w => w.slice()), MP = site.MP.map(p => p.slice()), MH = site.MH.map(p => p.slice()), PL = site.PL.map(p => p.slice()), rec = n => x.records.get(n), own = r => r && r.asset;
@@ -127,7 +132,7 @@ const Bake = (() => {
     const name = new Map(); [...ul.children].forEach((li, i) => name.set(li, clean(li.querySelector('h2').textContent))); [...mu.children].forEach(li => { name.set(li, moreName(li)); if (x.mark) li.dataset.more = moreName(li); });
     return () => {
       const list = alive(x), up = new Set(list.map(([, w]) => w.title)), node = (tag, text, at = {}) => { const n = d.createElement(tag); n.textContent = text || ''; Object.entries(at).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
-      [...mu.children].forEach(li => { if (up.has(name.get(li)) || off(x, 'works/' + name.get(li))) li.remove(); }); [...ul.children].forEach(li => { if (off(x, 'works/' + name.get(li))) li.remove(); });
+      [...mu.children].forEach(li => { if (up.has(name.get(li)) || off(x, 'works/' + name.get(li))) li.remove(); }); [...ul.children].forEach(li => { if (off(x, 'works/' + name.get(li))) return li.remove(); const r = site.rows.find(r => r.name === name.get(li)); if (r) li.dataset.k = catsOf(x, r).join(''); });
       const added = list.map(([id, w]) => {
         const li = template.cloneNode(true); li.dataset.k = (w.cats || []).join(''); if (x.mark) li.dataset.work = id;
         li.querySelectorAll('[data-txt],[data-img]').forEach(n => { delete n.dataset.txt; delete n.dataset.img; });
@@ -157,5 +162,5 @@ const Bake = (() => {
   }
   /* 편집 창에서 쓸, 각 문구 자리의 원래 글 */
   const originals = p => new Map(runs(parse(base[p]).querySelector('x-dc'), p).map(r => [r.key, r.text]));
-  return { PAGES, FILE, off, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
+  return { PAGES, FILE, off, catsOf, catText, catBoxes, catPick, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
 })();

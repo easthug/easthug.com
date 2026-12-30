@@ -71,7 +71,7 @@ const Works = (core => {
     const picked = {};
     let busy = false;
     const input = (key, label, attrs = {}) => el('label', { class: 'field' }, el('span', { text: label }), el('input', Object.assign({ name: key, value: w[key] || '', autocomplete: 'off' }, attrs)));
-    const cats = el('fieldset', {}, el('legend', { text: '분류 (WORKS 위쪽 버튼)' }), ...Bake.site.cats.map(c => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'cat', value: c.id, checked: (w.cats || []).includes(c.id) }), document.createTextNode(c.label))));
+    const cats = Bake.catBoxes(el, '분야 (여러 개 고를 수 있습니다)', w.cats || []);
     const msg = el('p', { class: 'msg err', hidden: true, role: 'alert' });
     const fail = t => { msg.textContent = t; msg.hidden = false; msg.scrollIntoView({ block: 'nearest' }); };
     const drop = (key, label, kind) => {
@@ -115,7 +115,7 @@ const Works = (core => {
           const name = `work/${title}/${key}`, asset = await Store.upload(p.blob);
           await Store.write(name, { page: 'works', work: title, kind: p.kind, original: '' }, { asset, w: p.w, h: p.h, ratio: Math.round(p.w / p.h * 1000) / 1000, fx: 50, fy: 50 }, '새 작품', await Store.latest(name));
         }
-        await Store.saveWork(wid, { title, en: v('en'), year: v('year'), kindKo: v('kindKo'), kindEn: v('kindEn'), venue: v('venue'), producer: v('producer'), role: v('role'), cats: [...f.querySelectorAll('[name=cat]:checked')].map(c => c.value), onMain: f.elements.onMain.checked, deleted: false, from: w.from || '', created: w.created || new Date().toISOString() });
+        await Store.saveWork(wid, { title, en: v('en'), year: v('year'), kindKo: v('kindKo'), kindEn: v('kindEn'), venue: v('venue'), producer: v('producer'), role: v('role'), cats: Bake.catPick(f), onMain: f.elements.onMain.checked, deleted: false, from: w.from || '', created: w.created || new Date().toISOString() });
         close(); core.worksChanged(); toast(id ? '저장했습니다.' : up ? '위 목록으로 올렸습니다.' : '작품을 추가했습니다. 목록 맨 위에 있습니다.');
       } catch (err) {
         console.error(err); busy = false; submit.disabled = false; submit.textContent = id ? '저장' : up ? '위로 올리기' : '작품 추가';
