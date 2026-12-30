@@ -12,6 +12,10 @@
 <meta name="theme-color" content="#08080a">
 <link rel="icon" href="a/icon.svg" type="image/svg+xml">
 <script src="support.js"></script>
+<style>img,video,canvas,svg{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}a:has(img){-webkit-touch-callout:none}</style>
+<script>(()=>{const t=e=>e.target instanceof Element?e.target:e.target.parentElement;
+addEventListener('contextmenu',e=>{const n=t(e);if(!n)return;if(n.closest('input,textarea'))return;const a=n.closest('a[href]');if(a&&!a.querySelector('img,canvas,video')&&n===e.target&&!n.matches('img,canvas,video'))return;if(String(getSelection()))return;e.preventDefault()},true);
+addEventListener('dragstart',e=>{const n=t(e);if(n&&(n.matches('img,canvas,video,svg')||n.querySelector('img,canvas,video')))e.preventDefault()},true)})()</script>
 </head>
 <body>
 <x-dc>
