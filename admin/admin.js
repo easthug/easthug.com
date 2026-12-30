@@ -77,7 +77,7 @@
       const old = g.get(n.dataset.img); if (old && (old.img === n || old.img.isConnected)) return;
       let i; try { i = JSON.parse(n.dataset.imgInfo); } catch (e) { return; }
       const rec = Store.records.get(n.dataset.img), raw = i.pos0 || (Bake.moved(rec) ? '' : doc.defaultView.getComputedStyle(n)[i.bg ? 'backgroundPosition' : 'objectPosition']), m = /^(-?[\d.]+)% (-?[\d.]+)%$/.exec(raw);
-      const slot = { name: n.dataset.img, work: i.work, kind: i.kind, label: i.label, img: n, box: n, group: current, original: abs(i.file), file: i.file, bg: i.bg, positional: i.positional, pos0: i.pos0 || '', pos: m ? [+m[1], +m[2]] : [50, 50], capOrig: i.cap, caption: n.dataset.t != null ? n.dataset.t : null };
+      const slot = { name: n.dataset.img, work: i.work, kind: i.kind, label: i.label, links: i.links, img: n, box: n, group: current, original: abs(i.file), file: i.file, bg: i.bg, positional: i.positional, pos0: i.pos0 || '', pos: m ? [+m[1], +m[2]] : [50, 50], capOrig: i.cap, caption: n.dataset.t != null ? n.dataset.t : null };
       if (ed && ed.name === slot.name) ed.slot = slot; g.set(slot.name, slot); slots.set(slot.name, slot);
     });
     if (current !== 'works') return;
@@ -175,7 +175,8 @@
   }
 
   /* ---------- 사진 편집 창 ---------- */
-  const dirty = () => ed && (ed.next || ed.cap !== ed.cap0 || ed.fx !== ed.base.fx || ed.fy !== ed.base.fy);
+  const ownWork = t => t && ([...Store.works.entries()].find(([, w]) => !w.deleted && w.title === t) || [])[0];
+  const dirty = () => ed && (ed.next || ed.cap !== ed.cap0 || ed.links.some(r => r.now !== r.value) || ed.fx !== ed.base.fx || ed.fy !== ed.base.fy);
   function open(name, keepPlace, picked) {
     const slot = picked || slots.get(name); if (!slot) return false;
     if (!closeText()) return false;
@@ -183,7 +184,7 @@
     if (ed && ed.name === name) return true;
     close();
     const base = shown(slot);
-    ed = { name, slot, base, fx: base.fx, fy: base.fy, next: null, cap: slot.caption ?? '', cap0: slot.caption ?? '', msg: '', err: false, busy: false, nat: null };
+    ed = { name, slot, base, fx: base.fx, fy: base.fy, next: null, links: (slot.links || Bake.workLinks(slot.work)).map(l => { const t = Store.texts.get(l.key), v = t && t.original === l.original && t.value != null ? t.value : l.original; return { ...l, value: v, now: v, at: t ? t.at : null }; }), cap: slot.caption ?? '', cap0: slot.caption ?? '', msg: '', err: false, busy: false, nat: null };
     slot.box.classList.add('adm-active');
     drawer.hidden = true;
     if (!keepPlace) { const r = slot.box.getBoundingClientRect(); if (innerWidth <= 700 || r.top < 0 || r.bottom > slot.box.ownerDocument.defaultView.innerHeight) slot.box.scrollIntoView({ block: innerWidth <= 700 ? 'start' : 'center' }); }
@@ -196,7 +197,7 @@
   function close() {
     if (!ed) return;
     if (ed.slot.box.isConnected) ed.slot.box.classList.remove('adm-active');
-    ed = null; panel.hidden = true; apply();
+    ed.links.forEach(r => { if (r.now !== r.value) paint(r.key, r.value); }); ed = null; panel.hidden = true; apply();
   }
   function say(msg, err) { if (!ed) return; ed.msg = msg; ed.err = !!err; render(); }
   function choose() { fileInput.value = ''; fileInput.click(); }
@@ -232,7 +233,7 @@
     f.addEventListener('keydown', e => { const k = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key]; if (k) { e.preventDefault(); set(ed.fx + k[0], ed.fy + k[1]); } });
     return f;
   }
-  function buttons() { const s = panel.querySelector('[data-save]'); if (s) s.disabled = !dirty() || ed.busy || !access.editor; }
+  function buttons() { const s = panel.querySelector('[data-save]'); if (s) s.disabled = !dirty() || ed.links.some(r => !r.now.trim()) || ed.busy || !access.editor; }
   function render() {
     if (!ed) return;
     const slot = ed.slot; if (!slot.img.isConnected) { close(); return; }
@@ -255,13 +256,15 @@
     const log = el('ul', { class: 'log' });
     if (rec && rec.history) Store.names(rec.history.map(h => h.by)).then(n => rec.history.slice(-4).reverse().forEach(h => log.append(el('li', { text: `${when(h.at)} · ${n[h.by] || '팀원'} · ${h.action}` }))));
     panel.replaceChildren(
-      el('div', { class: 'ph' }, el('h2', { text: slot.work ? `${slot.work} · ${slot.label}` : slot.label }), el('button', { type: 'button', class: 'x', 'aria-label': '닫기', text: '×', onclick: close })),
+      el('div', { class: 'ph' }, el('h2', { text: slot.work ? `${slot.work} · ${slot.label}` : (ed.links[0] && ed.links[0].value) || slot.label }), el('button', { type: 'button', class: 'x', 'aria-label': '닫기', text: '×', onclick: close })),
       el('div', { class: 'tabs' }, ...siblings.map(s => el('button', { type: 'button', 'aria-pressed': String(s.name === ed.name), text: s.label, onclick: () => open(s.name, true) }))),
       compare,
       ...[slot.group === 'main'].filter(Boolean).map(() => el('p', { class: 'hint', text: '메인에서는 원본 비율 그대로 보입니다. 위 틀은 WORKS에 보이는 모양입니다.' })),
       ...[can && size && el('p', { class: 'hint', text: crops ? '테두리가 켜진 그림을 끌어서 보일 위치를 맞추세요.' : '이 자리와 비율이 같아 전체가 보입니다.' }),
         !can && el('p', { class: 'msg', text: access.ready ? '보기 전용입니다. 바꾸려면 편집 권한이 필요합니다.' : '저장 기능을 연결하는 중…' }),
         can && drop,
+        ...(can ? ed.links.map(r => el('div', { class: 'field' }, el('label', { class: 'field' }, el('span', { text: r.label }), el('input', { value: r.now.replace(/\n/g, ' / '), oninput: e => { r.now = r.original.includes('\n') ? e.target.value.replace(/ *\/ */g, '\n') : e.target.value; paint(r.key, r.now.trim() ? r.now : r.value); buttons(); } })))) : []),
+        can && !ed.links.length && ownWork(slot.work) && el('button', { type: 'button', class: 'mini', text: '작품 제목과 정보 고치기', onclick: () => { const w = ownWork(slot.work); close(); if (!ed) works.open(w); } }),
         can && slot.caption != null && el('label', { class: 'field' }, el('span', { text: '사진 이름표' }), el('input', { value: ed.cap, oninput: e => { ed.cap = e.target.value; buttons(); } })),
         ed.msg && el('p', { class: 'msg' + (ed.err ? ' err' : ''), role: 'status', text: ed.msg }),
         el('div', { class: 'actions' }, el('button', { type: 'button', text: '취소', onclick: close }), can && el('button', { type: 'button', class: 'primary', 'data-save': true, text: ed.busy ? '저장 중…' : '저장', onclick: save })),
@@ -322,6 +325,13 @@
     }
     state.ratio = state.w && state.h ? Math.round(state.w / state.h * 1000) / 1000 : null;
     state.fx = me.fx; state.fy = me.fy; state.moved = !me.next && (me.fx !== me.base.fx || me.fy !== me.base.fy || !!(before && before.moved));
+    const T = me.links.filter(r => r.now !== r.value);
+    for (const r of T) {
+      const b = await Store.latestText(r.key), v = r.now.replace(/[ \t]+/g, ' ').trim();
+      if (((b && b.at) || null) !== r.at) { if (b) Store.texts.set(r.key, b); r.at = b ? b.at : null; r.value = b && b.original === r.original && b.value != null ? b.value : r.original; throw Object.assign(new Error(`그 사이 다른 사람이 제목을 "${r.value}"(으)로 바꿨습니다. 내 글로 바꾸려면 다시 저장해 주세요.`), { code: 'unsupported_type' }); }
+      const rec = await Store.saveText(r.key, { page: r.key.split('/')[1], original: r.original }, v === r.original ? null : v); r.at = rec.at; r.value = r.now = v; paint(r.key, v);
+    }
+    if (T.length && !me.next && me.cap === me.cap0 && me.fx === me.base.fx && me.fy === me.base.fy) return;
     if (me.cap !== me.cap0) { await Store.saveText('c/' + me.name, { page: slot.group, original: slot.capOrig || '', label: '사진 이름표' }, me.cap.trim() || null); core.again = true; if (!me.next && me.fx === me.base.fx && me.fy === me.base.fy) return; }
     await Store.write(me.name, metaOf(slot), state, me.next ? '이미지 교체' : '위치 조정', before);
   }, '저장했습니다.');

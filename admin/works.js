@@ -15,6 +15,7 @@ const Works = (core => {
     const read = sel => [...doc.querySelectorAll(sel + ' > li')].map(titleOf);
     const thumbs = new Map([...doc.querySelectorAll('.wk-l > li')].map(li => { const i = li.querySelector('.wk-p img, .wk-i img'); return [titleOf(li), i ? i.src : '']; }));
     const state = { top: read('.wk-l'), more: read('.wk-m ul') };
+    const shown = new Map([...doc.querySelectorAll('.wk-l > li')].map(li => [titleOf(li), li.querySelector('h2')?.textContent.trim()]));
     let tab = 'top', from = null, busy = false, changed = false;
     const preview = () => { changed = true; draft = { top: state.top.slice(), more: state.more.slice() }; sort(doc); };
     function move(i, j) {
@@ -36,7 +37,7 @@ const Works = (core => {
       const btn = (text, label, on, off) => el('button', { type: 'button', text, 'aria-label': label, title: label, disabled: off, onclick: on });
       const items = el('ol', { class: 'order' }, ...l.map((name, i) => {
         const li = el('li', { draggable: 'true' },
-          el('em', { text: i + 1 }), tab === 'top' && el('img', { src: thumbs.get(name) || '', alt: '' }), el('span', { text: name }),
+          el('em', { text: i + 1 }), tab === 'top' && el('img', { src: thumbs.get(name) || '', alt: '' }), el('span', { text: shown.get(name) || name }),
           btn('⤒', name + ' 맨 위로', () => move(i, 0), !i), btn('↑', name + ' 위로', () => move(i, i - 1), !i), btn('↓', name + ' 아래로', () => move(i, i + 1), i === l.length - 1));
         li.addEventListener('dragstart', e => { from = i; e.dataTransfer.setData('text/plain', name); });
         li.addEventListener('dragover', e => e.preventDefault());
@@ -131,7 +132,7 @@ const Works = (core => {
     const submit = el('button', { type: 'submit', class: 'primary', text: id ? '저장' : up ? '위로 올리기' : '작품 추가' });
     const f = el('form', { novalidate: true },
       el('div', { class: 'ph' }, el('h2', { text: id ? '작품 정보 수정' : up ? '위 목록으로 올리기' : '새 작품 추가' }), el('button', { type: 'button', class: 'x', 'aria-label': '닫기', text: '×', onclick: close })),
-      input('title', '작품 제목 (꼭 적어 주세요)', { disabled: !!(id || up) }), input('en', '영문 제목'),
+      input('title', '작품 제목 (꼭 적어 주세요)', { value: w.name || w.title || '' }), input('en', '영문 제목'),
       el('div', { class: 'two' }, input('year', '연도', { inputmode: 'numeric' }), input('kindKo', '구분')), input('kindEn', '구분 (영문)'),
       cats,
       input('venue', '장소'), input('producer', '제작·주최'), input('role', '이스트허그 역할'),
@@ -142,6 +143,7 @@ const Works = (core => {
       e.preventDefault(); if (busy) return;
       const v = k => f.elements[k].value.trim();
       const title = id || up ? w.title : Bake.clean(v('title'));
+      const name = id || up ? v('title').replace(/\s+/g, ' ') : ''; if ((id || up) && !name) return fail('작품 제목을 적어 주세요.');
       if (!title) return fail('작품 제목을 적어 주세요.');
       const taken = !id && !up && (Bake.site.rows.some(r => r.name === title) || Bake.site.W.some(r => Bake.clean(r[0]) === title) || list().some(([, x]) => x.title === title));
       if (taken) return fail('같은 제목의 작품이 이미 있습니다. 시즌이나 연도를 붙여 주세요.');
@@ -153,7 +155,7 @@ const Works = (core => {
           const name = `work/${title}/${key}`, asset = await Store.upload(p.blob);
           await Store.write(name, { page: 'works', work: title, kind: p.kind, original: '' }, { asset, w: p.w, h: p.h, ratio: Math.round(p.w / p.h * 1000) / 1000, fx: 50, fy: 50 }, '새 작품', await Store.latest(name));
         }
-        await Store.saveWork(wid, { title, en: v('en'), year: v('year'), kindKo: v('kindKo'), kindEn: v('kindEn'), venue: v('venue'), producer: v('producer'), role: v('role'), cats: Bake.catPick(f), onMain: f.elements.onMain.checked, deleted: false, from: w.from || '', created: w.created || new Date().toISOString() });
+        await Store.saveWork(wid, { title, name: name === title ? '' : name, en: v('en'), year: v('year'), kindKo: v('kindKo'), kindEn: v('kindEn'), venue: v('venue'), producer: v('producer'), role: v('role'), cats: Bake.catPick(f), onMain: f.elements.onMain.checked, deleted: false, from: w.from || '', created: w.created || new Date().toISOString() });
         close(); core.worksChanged(); toast(id ? '저장했습니다.' : up ? '위 목록으로 올렸습니다.' : '작품을 추가했습니다. 목록 맨 위에 있습니다.');
       } catch (err) {
         console.error(err); busy = false; submit.disabled = false; submit.textContent = id ? '저장' : up ? '위로 올리기' : '작품 추가';

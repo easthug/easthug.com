@@ -83,6 +83,8 @@ const Bake = (() => {
     posters.forEach(p => { if (!gone(M[p.i][0], p.name)) { live.push(p); seen.add(M[p.i][0]); } });
     posters.forEach(p => { const m = M[p.i], j = seen.has(m[0]) ? -1 : kd.find(k => D[k][0] === m[0]) ?? -1; if (j < 0) return; seen.add(m[0]); m[1] = p.src = D[j][1]; m[2] = p.ratio = D[j][2]; m[3] = ''; p.stand = names[j]; live.push(p); });
     live.sort((a, b) => a.i - b.i); const km = live.map(p => p.i); live.forEach((p, n) => { p.i = n; });
+    // 보이는 제목만 바꾼 작품(자리를 찾는 이름은 그대로 둔다)
+    const says = new Map(alive(x).filter(([, w]) => w.name).map(([, w]) => [w.title, w.name])); W.forEach((w, i) => { const n = says.get(title(i)); if (n) { w[0] = n; w[1] = n; } });
     const pick = (a, k) => k.map(i => a[i]);
     return { W, M: pick(M, km), D: pick(D, kd), MP: pick(MP, km), MH: pick(MH, kd), PL: pick(PL, kd), posters: live };
   }
@@ -121,6 +123,18 @@ const Bake = (() => {
     });
     return out;
   }
+  /* 사진에 붙은 제목: 사진 위 이름표, 넘겨 보는 작품의 제목, WORKS 작품 제목. 사진 창에서 같이 고친다 */
+  function linkTitles(T, I) {
+    const of = (n, label) => { const r = n && T.find(r => r.el === n); return r && { key: r.key, original: r.text, label }; };
+    I.forEach(s => {
+      const n = s.node, row = n.closest('.wk-r'), sl = n.closest('.sl'); let l = [];
+      if (row) l = [of(row.querySelector('.wk-t h2'), '작품 제목'), of(row.querySelector('.wk-t > p[lang=en]'), '작품 제목 (영문)')];
+      else if (sl) l = [of(sl.querySelector('h3'), '사진 제목')];
+      else if (!n.dataset.t) { let h = n.parentElement, t = []; for (let k = 0; k < 4 && h && !t.length; k++, h = h.parentElement) t = [...h.children].filter(c => c.matches('.tg')); l = [of(n.matches('.ab-cv') ? t.find(c => c.matches('.r')) : t[0], '사진 제목')]; }
+      s.links = l.filter(Boolean);
+    });
+  }
+  const workLinks = work => { const r = titles.get(work); return r ? [{ key: r.key, original: r.text, label: '작품 제목' }] : []; };
   const moved = r => !!r && (!!r.asset || !!r.moved || r.fx !== 50 || r.fy !== 50);
   const use = (x, s) => { const r = x.records.get(s.name); return r && s.positional && r.original && r.original !== s.file ? null : r; };
   function putImage(x, s) {
@@ -131,7 +145,7 @@ const Bake = (() => {
       else { if (r.asset) { n.setAttribute('src', x.url(r.asset)); n.removeAttribute('width'); n.removeAttribute('height'); } n.style.objectPosition = `${r.fx}% ${r.fy}%`; }
     }
     if (n.dataset.t) { const c = x.texts.get('c/' + s.name); if (c && c.value) n.dataset.t = c.value; }
-    if (x.mark) { n.dataset.img = s.name; n.dataset.imgInfo = JSON.stringify({ work: s.work, kind: s.kind, label: s.label, file: s.file, bg: s.bg, positional: !!s.positional, pos0, cap: n.dataset.t || '' }); }
+    if (x.mark) { n.dataset.img = s.name; n.dataset.imgInfo = JSON.stringify({ work: s.work, kind: s.kind, label: s.label, file: s.file, bg: s.bg, positional: !!s.positional, pos0, cap: n.dataset.t || '', links: s.links || [] }); }
   }
 
   /* ---------- WORKS 목록 ---------- */
@@ -149,8 +163,8 @@ const Bake = (() => {
       const added = list.map(([id, w]) => {
         const li = template.cloneNode(true); li.dataset.k = (w.cats || []).join(''); if (x.mark) li.dataset.work = id;
         li.querySelectorAll('[data-txt],[data-img]').forEach(n => { delete n.dataset.txt; delete n.dataset.img; });
-        ['.wk-p img', '.wk-i:not(.wk-2) img', '.wk-2 img'].forEach((q, n) => { const i = li.querySelector(q), key = ['poster', 'photo-1', 'photo-2'][n], f = fileOf(w.title, key), r = x.records.get(`work/${w.title}/${key}`); if (!i) return; i.removeAttribute('style'); i.setAttribute('alt', `${w.title} ${n ? '작품 사진 ' + n : '포스터'}`); i.setAttribute('src', f || BLANK); putImage(x, { name: `work/${w.title}/${key}`, node: i, work: w.title, kind: n ? 'photo' : 'poster', label: n ? '작품 사진 ' + n : '포스터', file: f }); if (!f && !(r && r.asset) && !x.mark) (n ? i.closest('.wk-i') : i).remove(); });
-        const y = node('p', '', { class: 'wk-y' }); y.append(node('span', w.year), node('span', w.kindKo), node('span', w.kindEn, { lang: 'en' })); li.querySelector('.wk-t').replaceChildren(node('h2', w.title), ...(w.en ? [node('p', w.en, { lang: 'en' })] : []), y); name.set(li, w.title); return li; });
+        ['.wk-p img', '.wk-i:not(.wk-2) img', '.wk-2 img'].forEach((q, n) => { const i = li.querySelector(q), key = ['poster', 'photo-1', 'photo-2'][n], f = fileOf(w.title, key), r = x.records.get(`work/${w.title}/${key}`); if (!i) return; i.removeAttribute('style'); i.setAttribute('alt', `${w.name || w.title} ${n ? '작품 사진 ' + n : '포스터'}`); i.setAttribute('src', f || BLANK); putImage(x, { name: `work/${w.title}/${key}`, node: i, work: w.title, kind: n ? 'photo' : 'poster', label: n ? '작품 사진 ' + n : '포스터', file: f }); if (!f && !(r && r.asset) && !x.mark) (n ? i.closest('.wk-i') : i).remove(); });
+        const y = node('p', '', { class: 'wk-y' }); y.append(node('span', w.year), node('span', w.kindKo), node('span', w.kindEn, { lang: 'en' })); li.querySelector('.wk-t').replaceChildren(node('h2', w.name || w.title), ...(w.en ? [node('p', w.en, { lang: 'en' })] : []), y); name.set(li, w.title); return li; });
       [...ul.children].forEach(li => strip(li, name.get(li))); added.forEach(li => strip(li, name.get(li)));
       ul.prepend(...added);
       [[ul, x.order?.top], [mu, x.order?.more]].forEach(([box, names]) => { if (!names || !names.length) return; const now = [...box.children], by = new Map(now.map(li => [name.get(li), li])), want = names.map(n => by.get(n)).filter(Boolean); now.forEach((li, i) => { if (want.includes(li)) return; if (added.includes(li)) want.unshift(li); else want.splice(i ? want.indexOf(now[i - 1]) + 1 : 0, 0, li); }); want.forEach(li => box.append(li)); });
@@ -162,8 +176,13 @@ const Bake = (() => {
   function page(p, x) {
     const d = parse(base[p]), root = d.querySelector('x-dc') || d.body, finish = p === 'works' ? worksPage(d, x) : null;
     const T = runs(root, p), I = images(root, p);
+    linkTitles(T, I);
     T.forEach(r => { const t = x.texts.get(r.key); if (x.mark) { r.el.dataset.txt = ((r.el.dataset.txt || '') + ' ' + r.key).trim(); } if (t && t.value != null && t.original === r.text) fill(r, t.value); });
-    I.forEach(s => putImage(x, s)); if (finish) finish();
+    I.forEach(s => {
+      putImage(x, s); const r = use(x, s), l = s.links[0]; if (s.work || !l || !r || !r.asset) return;
+      const t = x.texts.get(l.key), v = (t && t.original === l.original && t.value != null ? t.value : l.original).replace(/\s*\n\s*/g, ' '), q = s.node.closest('[role=img][aria-label]'); if (s.node.hasAttribute('alt')) s.node.setAttribute('alt', v); else if (q) q.setAttribute('aria-label', v);
+    });
+    if (finish) finish();
     let out = print(d);
     if (p === 'main') { const c = compose(x, x.items || x.layout?.items || {}); ARR.map(k => [k, readArray(out, k)]).sort((a, b) => b[1].start - a[1].start).forEach(([k, r]) => { out = out.slice(0, r.start) + JSON.stringify(c[k]).replace(/</g, '\\u003c') + out.slice(r.end); }); if (!out.includes("const B = 'a/'")) throw new Error('메인의 그림 경로 자리를 찾지 못했습니다'); out = out.replace("const B = 'a/'", "const B = ''"); }
     return out;
@@ -176,5 +195,5 @@ const Bake = (() => {
   }
   /* 편집 창에서 쓸, 각 문구 자리의 원래 글 */
   const originals = p => new Map(runs(parse(base[p]).querySelector('x-dc'), p).map(r => [r.key, r.text]));
-  return { PAGES, FILE, off, mores, shots, catsOf, catText, catBoxes, catPick, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
+  return { PAGES, FILE, off, mores, shots, catsOf, catText, catBoxes, catPick, workLinks, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
 })();
