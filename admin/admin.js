@@ -77,7 +77,7 @@
       const old = g.get(n.dataset.img); if (old && (old.img === n || old.img.isConnected)) return;
       let i; try { i = JSON.parse(n.dataset.imgInfo); } catch (e) { return; }
       const rec = Store.records.get(n.dataset.img), raw = i.pos0 || (Bake.moved(rec) ? '' : doc.defaultView.getComputedStyle(n)[i.bg ? 'backgroundPosition' : 'objectPosition']), m = /^(-?[\d.]+)% (-?[\d.]+)%$/.exec(raw);
-      const slot = { name: n.dataset.img, work: i.work, kind: i.kind, label: i.label, links: i.links, img: n, box: n, group: current, original: abs(i.file), file: i.file, bg: i.bg, positional: i.positional, pos0: i.pos0 || '', pos: m ? [+m[1], +m[2]] : [50, 50], capOrig: i.cap, caption: n.dataset.t != null ? n.dataset.t : null };
+      const slot = { name: n.dataset.img, work: i.work, kind: i.kind, label: i.label, links: i.links, r0: i.r0, img: n, box: n, group: current, original: abs(i.file), file: i.file, bg: i.bg, positional: i.positional, pos0: i.pos0 || '', pos: m ? [+m[1], +m[2]] : [50, 50], capOrig: i.cap, caption: n.dataset.t != null ? n.dataset.t : null };
       if (ed && ed.name === slot.name) ed.slot = slot; g.set(slot.name, slot); slots.set(slot.name, slot);
     });
     if (current !== 'works') return;
@@ -123,6 +123,7 @@
       const pos = own ? `${v.fx}% ${v.fy}%` : s.pos0 || '', key = v.url + pos; if (s.group === 'main') s.box.classList.toggle('adm-changed', !!Bake.moved(recordOf(s)));
       if (s.set === key) return; const first = s.set == null; s.set = key; if (first && !ed?.next && s.group !== 'main') return;
       if (s.bg) { s.img.style.backgroundImage = `url("${v.url}")`; s.img.style.backgroundPosition = pos; } else { s.img.setAttribute('src', v.url); s.img.style.objectPosition = pos; }
+      if (s.r0) { const r = recordOf(s), f = s.img.closest('figure'); if (f) f.style.aspectRatio = String(mine && ed.next ? ed.next.w / ed.next.h : r && r.asset && r.ratio || s.r0); }
     });
     gears();
   }
@@ -237,14 +238,14 @@
   function render() {
     if (!ed) return;
     const slot = ed.slot; if (!slot.img.isConnected) { close(); return; }
-    const rec = Store.records.get(ed.name), ratio = aspect(slot), can = access.editor;
-    const size = ed.next ? { w: ed.next.w, h: ed.next.h } : ed.nat;
+    const rec = Store.records.get(ed.name), can = access.editor;
+    const size = ed.next ? { w: ed.next.w, h: ed.next.h } : ed.nat, was = slot.r0 ? rec && rec.asset && rec.ratio || slot.r0 : aspect(slot), ratio = slot.r0 && ed.next ? size.w / size.h : was;
     const crops = size && Math.abs(size.w / size.h - ratio) > 0.01;
     const top = panel.scrollTop;
     const siblings = !slot.work ? [] : [...slots.values()].filter(s => s.work === slot.work);
     const compare = ed.next
       ? el('div', { class: 'cmp ' + slot.kind },
-        el('figure', {}, el('figcaption', { text: '지금' }), frameFor(urlOf(slot, ed.base.asset), ratio, false)),
+        el('figure', {}, el('figcaption', { text: '지금' }), frameFor(urlOf(slot, ed.base.asset), was, false)),
         el('figure', {}, el('figcaption', { text: '새 이미지' }), frameFor(ed.next.url, ratio, can, size)))
       : el('div', { class: 'cmp one ' + slot.kind }, el('figure', {}, el('figcaption', { text: '지금' }), frameFor(urlOf(slot, ed.base.asset), ratio, can, size)));
     const drop = el('button', { type: 'button', class: 'drop', onclick: choose },
@@ -260,7 +261,7 @@
       el('div', { class: 'tabs' }, ...siblings.map(s => el('button', { type: 'button', 'aria-pressed': String(s.name === ed.name), text: s.label, onclick: () => open(s.name, true) }))),
       compare,
       ...[slot.group === 'main'].filter(Boolean).map(() => el('p', { class: 'hint', text: '메인에서는 원본 비율 그대로 보입니다. 위 틀은 WORKS에 보이는 모양입니다.' })),
-      ...[can && size && el('p', { class: 'hint', text: crops ? '테두리가 켜진 그림을 끌어서 보일 위치를 맞추세요.' : '이 자리와 비율이 같아 전체가 보입니다.' }),
+      ...[can && size && el('p', { class: 'hint', text: crops ? '테두리가 켜진 그림을 끌어서 보일 위치를 맞추세요.' : slot.r0 ? '그림 비율에 맞춰 좌우 폭이 정해지고, 잘리지 않습니다.' : '이 자리와 비율이 같아 전체가 보입니다.' }),
         !can && el('p', { class: 'msg', text: access.ready ? '보기 전용입니다. 바꾸려면 편집 권한이 필요합니다.' : '저장 기능을 연결하는 중…' }),
         can && drop,
         ...(can ? ed.links.map(r => el('div', { class: 'field' }, el('label', { class: 'field' }, el('span', { text: r.label }), el('input', { value: r.now.replace(/\n/g, ' / '), oninput: e => { r.now = r.original.includes('\n') ? e.target.value.replace(/ *\/ */g, '\n') : e.target.value; paint(r.key, r.now.trim() ? r.now : r.value); buttons(); } })))) : []),

@@ -138,14 +138,16 @@ const Bake = (() => {
   const moved = r => !!r && (!!r.asset || !!r.moved || r.fx !== 50 || r.fy !== 50);
   const use = (x, s) => { const r = x.records.get(s.name); return r && s.positional && r.original && r.original !== s.file ? null : r; };
   function putImage(x, s) {
-    const r = use(x, s), n = s.node;
+    const r = use(x, s), n = s.node, fig = n.closest('.lk-s > figure'), r0 = fig ? parseFloat(fig.style.aspectRatio) || 1.6 : 0;
+    // 옆으로 넘기는 그림 띠는 높이만 같다. 새로 올린 그림은 제 비율대로 폭이 정해진다
+    if (fig && r && r.asset && r.ratio) fig.style.aspectRatio = String(r.ratio);
     const pos0 = s.bg ? n.style.backgroundPosition : n.style.objectPosition;
     if (moved(r)) {
       if (s.bg) { if (r.asset) n.style.backgroundImage = `url("${x.url(r.asset)}")`; n.style.backgroundPosition = `${r.fx}% ${r.fy}%`; }
       else { if (r.asset) { n.setAttribute('src', x.url(r.asset)); n.removeAttribute('width'); n.removeAttribute('height'); } n.style.objectPosition = `${r.fx}% ${r.fy}%`; }
     }
     if (n.dataset.t) { const c = x.texts.get('c/' + s.name); if (c && c.value) n.dataset.t = c.value; }
-    if (x.mark) { n.dataset.img = s.name; n.dataset.imgInfo = JSON.stringify({ work: s.work, kind: s.kind, label: s.label, file: s.file, bg: s.bg, positional: !!s.positional, pos0, cap: n.dataset.t || '', links: s.links || [] }); }
+    if (x.mark) { n.dataset.img = s.name; n.dataset.imgInfo = JSON.stringify({ work: s.work, kind: s.kind, label: s.label, file: s.file, bg: s.bg, positional: !!s.positional, pos0, cap: n.dataset.t || '', r0, links: s.links || [] }); }
   }
 
   /* ---------- WORKS 목록 ---------- */

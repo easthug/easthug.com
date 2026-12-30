@@ -1,5 +1,5 @@
-@font-face{font-family:AdmFree;src:url(../a/089.woff2) format('woff2');font-weight:400 600;size-adjust:110%;font-display:swap}
-@font-face{font-family:AdmFree;src:url(../a/044.woff2) format('woff2');font-weight:700 800;size-adjust:110%;font-display:swap}
+@font-face{font-family:AdmFree;src:url(../../../a/089.woff2) format('woff2');font-weight:400 600;size-adjust:110%;font-display:swap}
+@font-face{font-family:AdmFree;src:url(../../../a/044.woff2) format('woff2');font-weight:700 800;size-adjust:110%;font-display:swap}
 :root{--bg:#08080a;--fg:#fff;--dim:#a6a6ad;--line:rgba(255,255,255,.16);--blue:#405FFA;--cyan:#09BBC8;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:500 13px/1.55 AdmFree,system-ui,sans-serif;word-break:keep-all}
