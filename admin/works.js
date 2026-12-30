@@ -59,6 +59,40 @@ const Works = (core => {
     catch (e) { console.error(e); toast('삭제하지 못했습니다. 다시 눌러 주세요.'); }
   }
 
+  /* ---------- 사진 추가와 빼기: 몇 장이든 올릴 수 있다 ---------- */
+  function photos(title) {
+    if (!core.editor()) { toast('보기 전용입니다. 편집 권한이 필요합니다.'); return; }
+    core.closePanel(); if (core.hasPanel()) return;
+    $('#drawer').hidden = true; close();
+    let busy = false, note = '', bad = false;
+    const src = s => s.asset ? Store.url(s.asset) : core.root + s.file;
+    const turn = async (s, on) => { if (busy) return; busy = true; try { await Store.saveHide('shot/' + s.name, on, { work: title, slot: s.name, label: s.label }); note = ''; core.worksChanged(); toast(on ? '사진을 뺐습니다. 아래에서 다시 넣을 수 있습니다.' : '다시 넣었습니다.'); } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); } busy = false; draw(); };
+    const take = async files => {
+      files = [...files]; if (busy || !files.length) return; busy = true; bad = false; const errs = []; let done = 0;
+      for (const [i, f] of files.entries()) {
+        note = files.length > 1 ? `사진 ${i + 1} / ${files.length} 저장 중…` : '사진 저장 중…'; draw();
+        try { const p = await Img.process(f, 'photo'), asset = await Store.upload(p.blob); await Store.write(`work/${title}/more-${(Date.now() + i).toString(36)}${Math.random().toString(36).slice(2, 5).padEnd(3, '0')}`, { page: 'works', work: title, kind: 'photo', label: '추가 사진', original: '' }, { asset, w: p.w, h: p.h, ratio: Math.round(p.w / p.h * 1000) / 1000, fx: 50, fy: 50 }, '사진 추가', null); done++; }
+        catch (e) { console.error(e); errs.push(`${f.name}: ${e.code === 'quota_exceeded' ? '저장 공간이 가득 찼습니다.' : e.code === 'unsupported_type' || /[가-힣]/.test(e.message || '') ? e.message : '저장하지 못했습니다. 다시 올려 주세요.'}`); }
+      }
+      busy = false; bad = !!errs.length; note = errs.join('\n'); if (done) { core.worksChanged(); toast(`사진 ${done}장을 추가했습니다.`); } draw();
+    };
+    const file = el('input', { type: 'file', accept: 'image/*,.heic,.heif', multiple: true, hidden: true });
+    file.addEventListener('change', () => { const l = [...file.files]; file.value = ''; take(l); });
+    function draw() {
+      if (form.hidden || !form.contains(box)) return; const all = Bake.shots(core.ctx(), title), on = all.filter(s => !s.off), out = all.filter(s => s.off);
+      const drop = el('button', { type: 'button', class: 'drop', disabled: busy, onclick: () => file.click() }, el('b', { text: '사진 올리기' }), el('small', { text: '눌러서 고르거나 끌어다 놓으세요. 여러 장도 됩니다.' }));
+      drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); }); drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+      drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); take(e.dataTransfer.files); });
+      box.replaceChildren(...[el('p', { class: 'hint', text: '세 장부터는 옆으로 넘겨 봅니다. 올린 사진은 메인에서 이 작품을 열었을 때도 나옵니다.' }), drop,
+        note && el('p', { class: 'msg' + (bad ? ' err' : ''), role: 'status', text: note }),
+        el('h3', { text: `지금 사진 ${on.length}` }),
+        el('div', { class: 'pics' }, ...on.map(s => el('div', { class: 'pic' }, el('img', { src: src(s), alt: s.label }), el('button', { type: 'button', class: 'del', text: '×', title: '사진 빼기', 'aria-label': s.label + ' 빼기', disabled: busy, onclick: () => turn(s, true) })))),
+        out.length && el('h3', { text: `뺀 사진 ${out.length}` }),
+        out.length && el('div', { class: 'pics away' }, ...out.map(s => el('button', { type: 'button', class: 'pic', title: '다시 넣기', disabled: busy, onclick: () => turn(s, false) }, el('img', { src: src(s), alt: s.label }), el('span', { text: '다시 넣기' }))))].filter(Boolean));
+    }
+    const box = el('div'); form.replaceChildren(el('div', { class: 'ph' }, el('h2', { text: title + ' 사진' }), el('button', { type: 'button', class: 'x', 'aria-label': '닫기', text: '×', onclick: close })), box, file); form.hidden = false; form.scrollTop = 0; draw();
+  }
+
   let onClose = null;
   function close() { form.hidden = true; form.replaceChildren(); const f = onClose; onClose = null; if (f) f(); }
   function open(id, up) {
@@ -124,5 +158,5 @@ const Works = (core => {
     });
     form.replaceChildren(f); form.hidden = false;
   }
-  return { open, close, openOrder, remove };
+  return { open, close, openOrder, remove, photos };
 });

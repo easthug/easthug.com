@@ -28,6 +28,8 @@ const MainView = (core => {
     const isExtra = x => !!x.extra, info = x => ({ work: x.work, label: x.label, slot: x.name });
     s.posters.concat(s.photos).forEach(x => push(x.work, x));
     added().filter(w => w.onMain).forEach(w => ['poster', 'photo-1', 'photo-2'].forEach((k, n) => push(w.title, { work: w.title, name: `work/${w.title}/${k}`, kind: n ? 'photo' : 'poster', label: n ? '작품 사진 ' + n : '포스터', file: '' })));
+    Bake.mores(core.ctx()).forEach(r => groups.has(r.work) && push(r.work, { work: r.work, name: r.slot, kind: 'photo', label: '추가 사진', file: '' }));
+    groups.forEach((l, k) => groups.set(k, l.filter(x => !Store.hidden('shot/' + x.name))));
     extras().forEach(([id, e]) => push(e.work, { work: e.work, name: 'extra/' + id, extra: id, kind: 'poster', label: '추가한 이미지', src: Store.url(e.asset) }));
     const out = [...groups.keys()].filter(w => Store.hidden('mainwork/' + w));
     const grid = el('div', { class: 'grid' });

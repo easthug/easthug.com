@@ -53,6 +53,13 @@ const Bake = (() => {
   const catBoxes = (el, title, on) => el('fieldset', { class: 'cats' }, el('legend', { text: title }), ...site.cats.map(c => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'cat', value: c.id, checked: on.includes(c.id) }), el('span', { text: c.label }), el('small', { text: c.en }))));
   const catPick = f => [...f.querySelectorAll('[name=cat]:checked')].map(c => c.value);
   const off = (x, key) => !!x.hides?.get(key)?.on;
+  /* 더 올린 사진: 자리 이름이 work/<작품>/more-<시각> 이고, 올린 차례대로 놓인다. 뺀 사진은 shot/<자리> 표시로 남는다 */
+  const mores = (x, title) => [...x.records.values()].filter(r => r.asset && /\/more-[a-z0-9]+$/.test(r.slot) && (!title || r.work === title)).sort((a, b) => a.slot < b.slot ? -1 : 1);
+  function shots(x, title) {
+    const row = site.rows.find(r => r.name === title), n = row ? row.photos.length : 2, out = [];
+    for (let k = 1; k <= n; k++) { const name = `work/${title}/photo-${k}`, r = x.records.get(name), f = row ? 'a/' + row.photos[k - 1] : fileOf(title, 'photo-' + k); if (f || (r && r.asset)) out.push({ name, label: '작품 사진 ' + k, file: f, asset: r && r.asset }); }
+    mores(x, title).forEach(r => out.push({ name: r.slot, label: '추가 사진', file: '', asset: r.asset })); return out.map(s => ({ ...s, off: off(x, 'shot/' + s.name) }));
+  }
   function compose(x, items) {
     const S = mainSlots(), W = site.W.map(w => w.slice()), MP = site.MP.map(p => p.slice()), MH = site.MH.map(p => p.slice()), PL = site.PL.map(p => p.slice()), rec = n => x.records.get(n), own = r => r && r.asset;
     // WORKS에서 고친 제목과, 메인에서 고친 작품 정보
@@ -68,9 +75,10 @@ const Bake = (() => {
       [1, 2].forEach(n => { const p = rec(`work/${w.title}/photo-${n}`); if (!own(p) || has(`work/${w.title}/photo-${n}`)) return; const j = D.length; names[j] = `work/${w.title}/photo-${n}`; D.push([wi, x.url(p.asset), p.ratio || 1.5]); if (!PL[j]) PL[j] = [((j * 733) % 3600) - 1800, ((j * 419) % 2000) - 1000, 3500 + ((j * 271) % 3000), 480]; if (!MH[j]) MH[j] = [((j * 531) % 1200) - 600, ((j * 397) % 1500) - 750, 380]; });
     });
     [...x.extras.entries()].filter(([, e]) => !e.deleted).forEach(([id, e]) => { let wi = site.W.findIndex(r => clean(r[0]) === e.work); if (wi < 0) wi = W.findIndex(r => clean(r[0]) === e.work); if (wi < 0) { wi = W.length; W.push([e.work, e.work, '', '', '', '']); } posters.push({ name: 'extra/' + id, work: e.work, i: M.length, color: '', extra: id }); M.push([wi, x.url(e.asset), e.ratio || 1, '', e.x, e.y, 1600, e.x, e.y]); MP.push([Math.round(e.x * .4), Math.round(e.y * 1.6), 230]); });
+    mores(x).forEach(r => { if (off(x, 'shot/' + r.slot)) return; let wi = site.W.findIndex(w => clean(w[0]) === r.work); if (wi < 0) wi = W.findIndex(w => clean(w[0]) === r.work); if (wi < 0 || !M.some(m => m[0] === wi)) return; const j = D.length; names[j] = r.slot; D.push([wi, x.url(r.asset), r.ratio || 1.5]); PL[j] = PL[j] || [((j * 733) % 3600) - 1800, ((j * 419) % 2000) - 1000, 3500 + ((j * 271) % 3000), 480]; MH[j] = MH[j] || [((j * 531) % 1200) - 600, ((j * 397) % 1500) - 750, 380]; });
     posters.forEach(p => { const m = M[p.i], q = MP[p.i] || [0, 0, 230]; p.ratio = m[2]; p.src = m[1]; p.base = { x: m[4], y: m[5], d: m[6], px: q[0], py: q[1], pw: q[2] }; p.pos = { ...p.base, ...(items[p.name] || {}) }; m[4] = p.pos.x; m[5] = p.pos.y; m[6] = p.pos.d; MP[p.i] = [p.pos.px, p.pos.py, p.pos.pw]; });
     // 메인에서 뺀 그림을 걷어낸다. 포스터만 빠진 작품은 남은 사진이 그 자리를 대신한다(누를 자리가 있어야 작품이 열린다)
-    const title = wi => clean(site.W[wi]?.[0] ?? W[wi][0]), gone = (wi, name) => off(x, 'main/' + name) || off(x, 'mainwork/' + title(wi));
+    const title = wi => clean(site.W[wi]?.[0] ?? W[wi][0]), gone = (wi, name) => off(x, 'main/' + name) || off(x, 'shot/' + name) || off(x, 'mainwork/' + title(wi));
     const kd = D.map((d, j) => j).filter(j => !gone(D[j][0], names[j])), live = [], seen = new Set();
     posters.forEach(p => { if (!gone(M[p.i][0], p.name)) { live.push(p); seen.add(M[p.i][0]); } });
     posters.forEach(p => { const m = M[p.i], j = seen.has(m[0]) ? -1 : kd.find(k => D[k][0] === m[0]) ?? -1; if (j < 0) return; seen.add(m[0]); m[1] = p.src = D[j][1]; m[2] = p.ratio = D[j][2]; m[3] = ''; p.stand = names[j]; live.push(p); });
@@ -133,11 +141,17 @@ const Bake = (() => {
     return () => {
       const list = alive(x), up = new Set(list.map(([, w]) => w.title)), node = (tag, text, at = {}) => { const n = d.createElement(tag); n.textContent = text || ''; Object.entries(at).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
       [...mu.children].forEach(li => { if (up.has(name.get(li)) || off(x, 'works/' + name.get(li))) li.remove(); }); [...ul.children].forEach(li => { if (off(x, 'works/' + name.get(li))) return li.remove(); const r = site.rows.find(r => r.name === name.get(li)); if (r) li.dataset.k = catsOf(x, r).join(''); });
+      const strip = (li, title) => {
+        const g = li.querySelector('.wk-x'), old = [...g.querySelectorAll('.wk-i')];
+        mores(x, title).forEach((r, n) => { if (off(x, 'shot/' + r.slot)) return; const b = template.querySelector('.wk-i').cloneNode(true), i = b.querySelector('img'); b.querySelectorAll('[data-img]').forEach(q => { delete q.dataset.img; }); ['style', 'width', 'height'].forEach(k => i.removeAttribute(k)); i.setAttribute('loading', 'lazy'); i.setAttribute('decoding', 'async'); i.setAttribute('alt', `${title} 작품 사진 ${old.length + n + 1}`); putImage(x, { name: r.slot, node: i, work: title, kind: 'photo', label: '추가 사진', file: '' }); g.append(b); });
+        old.forEach((b, n) => { if (off(x, `shot/work/${title}/photo-${n + 1}`)) b.remove(); });
+      };
       const added = list.map(([id, w]) => {
         const li = template.cloneNode(true); li.dataset.k = (w.cats || []).join(''); if (x.mark) li.dataset.work = id;
         li.querySelectorAll('[data-txt],[data-img]').forEach(n => { delete n.dataset.txt; delete n.dataset.img; });
-        ['.wk-p img', '.wk-i:not(.wk-2) img', '.wk-2 img'].forEach((q, n) => { const i = li.querySelector(q), key = ['poster', 'photo-1', 'photo-2'][n], f = fileOf(w.title, key), r = x.records.get(`work/${w.title}/${key}`); if (!i) return; i.removeAttribute('style'); i.setAttribute('alt', `${w.title} ${n ? '작품 사진 ' + n : '포스터'}`); i.setAttribute('src', f || BLANK); putImage(x, { name: `work/${w.title}/${key}`, node: i, work: w.title, kind: n ? 'photo' : 'poster', label: n ? '작품 사진 ' + n : '포스터', file: f }); if (!f && !(r && r.asset) && !x.mark) i.remove(); });
+        ['.wk-p img', '.wk-i:not(.wk-2) img', '.wk-2 img'].forEach((q, n) => { const i = li.querySelector(q), key = ['poster', 'photo-1', 'photo-2'][n], f = fileOf(w.title, key), r = x.records.get(`work/${w.title}/${key}`); if (!i) return; i.removeAttribute('style'); i.setAttribute('alt', `${w.title} ${n ? '작품 사진 ' + n : '포스터'}`); i.setAttribute('src', f || BLANK); putImage(x, { name: `work/${w.title}/${key}`, node: i, work: w.title, kind: n ? 'photo' : 'poster', label: n ? '작품 사진 ' + n : '포스터', file: f }); if (!f && !(r && r.asset) && !x.mark) (n ? i.closest('.wk-i') : i).remove(); });
         const y = node('p', '', { class: 'wk-y' }); y.append(node('span', w.year), node('span', w.kindKo), node('span', w.kindEn, { lang: 'en' })); li.querySelector('.wk-t').replaceChildren(node('h2', w.title), ...(w.en ? [node('p', w.en, { lang: 'en' })] : []), y); name.set(li, w.title); return li; });
+      [...ul.children].forEach(li => strip(li, name.get(li))); added.forEach(li => strip(li, name.get(li)));
       ul.prepend(...added);
       [[ul, x.order?.top], [mu, x.order?.more]].forEach(([box, names]) => { if (!names || !names.length) return; const now = [...box.children], by = new Map(now.map(li => [name.get(li), li])), want = names.map(n => by.get(n)).filter(Boolean); now.forEach((li, i) => { if (want.includes(li)) return; if (added.includes(li)) want.unshift(li); else want.splice(i ? want.indexOf(now[i - 1]) + 1 : 0, 0, li); }); want.forEach(li => box.append(li)); });
       if (x.mark) [...ul.children].forEach(li => { li.dataset.title = name.get(li); });
@@ -162,5 +176,5 @@ const Bake = (() => {
   }
   /* 편집 창에서 쓸, 각 문구 자리의 원래 글 */
   const originals = p => new Map(runs(parse(base[p]).querySelector('x-dc'), p).map(r => [r.key, r.text]));
-  return { PAGES, FILE, off, catsOf, catText, catBoxes, catPick, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
+  return { PAGES, FILE, off, mores, shots, catsOf, catText, catBoxes, catPick, patch, hash, moved, BLANK, load, page, compose, mainSlots, originals, fileOf, alive, site, clean, base };
 })();
